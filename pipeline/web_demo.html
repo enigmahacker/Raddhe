@@ -91,6 +91,10 @@
   .dock-text span { color:var(--muted); font-size:12px; }
   #human { flex:0 1 auto; max-width:100%; margin-left:auto; padding:9px 14px; border-radius:8px; background:transparent;
     font-size:14px; white-space:normal; text-align:center; }
+  #humanWait { display:none; vertical-align:-2px; margin-right:5px; }
+  #human[data-waiting="true"] #humanWait { display:inline-block; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
   #human:hover:not(:disabled) { background:var(--surface-2); }
   #human:disabled { color:var(--warn); border-color:rgba(232,176,75,.45); cursor:default; }
 
@@ -200,7 +204,13 @@
       </svg>
     </button>
     <div class="dock-text"><strong id="talkLabel">Tap to talk</strong><span id="spaceHint">Space bar works too</span></div>
-    <button id="human" aria-live="polite">Talk to a human</button>
+    <button id="human" type="button">
+      <svg id="humanWait" width="14" height="14" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+      </svg><span id="humanLabel">Talk to a human</span>
+    </button>
+    <span id="humanStatus" class="sr-only" role="status" aria-atomic="true"></span>
   </div>
 </aside>
 
@@ -215,16 +225,17 @@ let STATUS = { handed_over:"Connected to a sales rep", starting:"Preparing the a
 const ES = {
   rep: { ringing:"Llamando a un representante…", accepted:"Un representante viene en camino", declined:"No hay representantes libres ahora" },
   status: { handed_over:"En llamada con un representante", starting:"Preparando la asistente…", ready:"Lista", listening:"Escuchando…", thinking:"Preparando la respuesta…", speaking:"Hablando…", error:"La asistente se detuvo. Reinicie el servidor de la demo.", mic_error:"Micrófono no disponible. Revise el dispositivo de entrada.", missed:"No le entendí. Toque el micrófono e intente de nuevo.", ended:"Conversación terminada. Recargue la página para empezar otra." },
-  text: { badge:"IA · no es una persona", who:"Raddhe", human:"Pedir una persona", convo:"Conversación", spaceHint:"O pulse Espacio", room:"Unirse a la llamada con su representante", roomNote:"Su representante aceptó y hablará con usted en la reunión.", status:"Preparando la asistente…" },
-  title:"Raddhe · Asistente de IA", stageAria:"Asistente de IA", faceAria:"Personaje animado de la asistente de IA", videoAria:"La asistente de IA está hablando", repAria:"Representante ",
+  text: { badge:"IA · no es una persona", who:"Raddhe", convo:"Conversación", spaceHint:"O pulse Espacio", room:"Unirse a la llamada con su representante", roomNote:"Su representante aceptó y hablará con usted en la reunión.", status:"Preparando la asistente…" },
+  humanLabel:"Pedir una persona", title:"Raddhe · Asistente de IA", stageAria:"Asistente de IA", faceAria:"Personaje animado de la asistente de IA", videoAria:"La asistente de IA está hablando", repAria:"Representante ",
   roles: { assistant:"Asistente de IA", visitor:"Usted", rep:"Representante" },
   talk:"Toque para hablar", listening:"Escuchando — toque para enviar", talkAria:"Hablar", sendAria:"Enviar", requested:"Persona solicitada", repBadge:"Representante · persona",
 };
-let T = { talk:"Tap to talk", listening:"Listening — tap to send", talkAria:"Talk", sendAria:"Send", requested:"Human requested", repBadge:"Sales rep · human", repAria:"Sales rep ",
+let T = { humanLabel:"Talk to a human", talk:"Tap to talk", listening:"Listening — tap to send", talkAria:"Talk", sendAria:"Send", requested:"Human requested", repBadge:"Sales rep · human", repAria:"Sales rep ",
   roles: { assistant:"AI Assistant", visitor:"Visitor", rep:"Sales rep" } };
 function useSpanish() {
   document.documentElement.lang = "es";
   REP = ES.rep; STATUS = ES.status; T = ES;
+  $("humanLabel").textContent = T.humanLabel;
   for (const [id, text] of Object.entries(ES.text)) $(id).textContent = text;
   document.title = ES.title;
   document.querySelector("main.stage").setAttribute("aria-label", ES.stageAria);
@@ -380,8 +391,16 @@ function render(state) {
   $("talk").disabled = state.status === "handed_over"; // the AI has left: nobody to push-to-talk to
   if (state.status === "handed_over" && talking) { showTalking(false); stopBrowserMic(); } // mic closed
   if (state.status === "handed_over") queue.length = 0; // the AI stops after its current sentence
-  $("human").disabled = state.human_requested;
-  if (state.human_requested) $("human").textContent = REP[ticket && ticket.status] || T.requested;
+  const human = $("human");
+  human.disabled = state.human_requested;
+  human.dataset.waiting = String(state.human_requested && (!ticket || ticket.status === "ringing"));
+  const humanLabel = state.human_requested
+    ? REP[ticket && ticket.status] || T.requested
+    : T.humanLabel;
+  if ($("humanLabel").textContent !== humanLabel) $("humanLabel").textContent = humanLabel;
+  // The live region is independent of the disabled button and only changes on state transitions.
+  const humanStatus = state.human_requested ? humanLabel : "";
+  if ($("humanStatus").textContent !== humanStatus) $("humanStatus").textContent = humanStatus;
   playNext();
 }
 
